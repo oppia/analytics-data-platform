@@ -49,9 +49,43 @@ final_events AS (
         geo.country AS country,
         traffic_source.source AS traffic_source,
         traffic_source.medium AS traffic_medium,
-        -- GA4 stores custom event attributes as key/value pairs rather than fixed columns
-        (SELECT value.string_value FROM UNNEST(event_params) WHERE key = 'page_location' LIMIT 1) AS page_location,
-        (SELECT value.int_value FROM UNNEST(event_params) WHERE key = 'ga_session_id' LIMIT 1) AS ga_session_id
+
+        -- GA4 event parameters required by the first CUJ Health PoC.
+        (SELECT value.string_value
+         FROM UNNEST(event_params)
+         WHERE key = 'page_location'
+         LIMIT 1) AS page_location,
+
+        (SELECT value.string_value
+         FROM UNNEST(event_params)
+         WHERE key = 'page_title'
+         LIMIT 1) AS page_title,
+
+        (SELECT value.int_value
+         FROM UNNEST(event_params)
+         WHERE key = 'ga_session_id'
+         LIMIT 1) AS ga_session_id,
+
+        (SELECT value.string_value
+         FROM UNNEST(event_params)
+         WHERE key = 'exploration_id'
+         LIMIT 1) AS exploration_id,
+
+        (SELECT value.int_value
+         FROM UNNEST(event_params)
+         WHERE key = 'card_number'
+         LIMIT 1) AS card_number,
+
+        (SELECT value.string_value
+         FROM UNNEST(event_params)
+         WHERE key = 'answer_is_correct'
+         LIMIT 1) AS answer_is_correct,
+
+        (SELECT value.string_value
+         FROM UNNEST(event_params)
+         WHERE key = 'login_status'
+         LIMIT 1) AS login_status
+
     FROM source_data
 )
 
@@ -67,5 +101,10 @@ SELECT
     traffic_source,
     traffic_medium,
     page_location,
-    ga_session_id
+    page_title,
+    ga_session_id,
+    exploration_id,
+    card_number,
+    answer_is_correct,
+    login_status
 FROM final_events
