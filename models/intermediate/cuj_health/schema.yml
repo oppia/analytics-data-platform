@@ -1,0 +1,94 @@
+version: 2
+
+models:
+  - name: int_web_cuj__event_matches
+    description: >
+      Matches staged Web GA4 events to governed LO.6 CUJ milestone mappings.
+      This is event matching, not a verified lesson-attempt sequence or a
+      learner-level health rating; unsupported interaction details remain unrated.
+    columns:
+      - name: event_match_id
+        description: >
+          Deterministic hash of the GA4 client ID, timestamp, event name,
+          mapping ID, and GA4 session ID; not guaranteed unique for repeated
+          indistinguishable GA4 events.
+        data_tests:
+          - not_null
+      - name: event_mapping_id
+        description: Mapping rule from seed_cuj_event_bridge used to match the event.
+        data_tests:
+          - not_null
+      - name: cuj_id
+        description: Governed CUJ that the matched event belongs to.
+      - name: cuj_step_id
+        description: CUJ measurement step corresponding to the mapping rule.
+      - name: event_name
+        description: GA4 event name matched against the rule.
+      - name: matched_parameter_key
+        description: Parameter required by the mapping rule, when applicable.
+      - name: matched_parameter_value
+        description: Matched parameter value from the event, if applicable.
+
+unit_tests:
+  - name: test_int_web_cuj_event_matches_mapping_rules
+    model: int_web_cuj__event_matches
+    description: >
+      A lesson start matches without an additional parameter, a card load
+      matches when card_number is present, and a card load with no card_number
+      is excluded.
+    given:
+      - input: ref('seed_cuj_event_bridge')
+        format: sql
+        rows: |
+          SELECT
+            b.event_mapping_id,
+            'web_external_general_question_types' AS cuj_id,
+            'test_step' AS cuj_step_id,
+            'web' AS platform,
+            b.event_name,
+            b.required_parameter_key,
+            CAST(NULL AS STRING) AS required_parameter_value,
+            'ready' AS mapping_status,
+            TRUE AS is_required_for_rating,
+            'unit-test fixture' AS source_reference
+          FROM UNNEST([
+            STRUCT('test_start' AS event_mapping_id, 'lesson_started' AS event_name,
+                   CAST(NULL AS STRING) AS required_parameter_key),
+            STRUCT('test_card' AS event_mapping_id, 'new_card_load' AS event_name,
+                   'card_number' AS required_parameter_key)
+          ]) AS b
+      - input: ref('stg_web_analytics__events')
+        format: sql
+        rows: |
+          SELECT
+            CAST(NULL AS STRING) AS user_id,
+            'test-client' AS user_pseudo_id,
+            e.event_name,
+            DATE '2026-11-01' AS event_date,
+            TIMESTAMP '2026-11-01 12:00:00+00' AS event_timestamp,
+            CAST(NULL AS STRING) AS device_category,
+            CAST(NULL AS STRING) AS operating_system,
+            CAST(NULL AS STRING) AS country,
+            CAST(NULL AS STRING) AS traffic_source,
+            CAST(NULL AS STRING) AS traffic_medium,
+            CAST(NULL AS STRING) AS page_location,
+            CAST(NULL AS STRING) AS page_title,
+            123 AS ga_session_id,
+            CAST(NULL AS STRING) AS exploration_id,
+            e.card_number,
+            CAST(NULL AS STRING) AS answer_is_correct,
+            CAST(NULL AS STRING) AS login_status
+          FROM UNNEST([
+            STRUCT('lesson_started' AS event_name, CAST(NULL AS INT64) AS card_number),
+            STRUCT('new_card_load' AS event_name, 2 AS card_number),
+            STRUCT('new_card_load' AS event_name, CAST(NULL AS INT64) AS card_number)
+          ]) AS e
+    expect:
+      format: dict
+      rows:
+        - event_mapping_id: test_start
+          event_name: lesson_started
+          matched_parameter_value: null
+        - event_mapping_id: test_card
+          event_name: new_card_load
+          matched_parameter_value: "2"
